@@ -206,7 +206,18 @@ DAY_REASONS = (
     "production_missing",
     "production_fault",
     "not_representative",
+    "frost",
 )
+DAY_FROST = "frost"
+FROST_NIGHT_MAX_C = 0.0
+FROST_NIGHT_END_LOCAL_HOUR = 12
+"""0.1.37.4: a day whose production is *below* the band after a night at or
+below 0 °C at the station (local 00:00-12:00) is ``frost``: the panels were
+covered (hoar frost, rime, thin snow). It stays out of the learning like
+``snow`` and, unlike ``not_representative``, says nothing about the station.
+Owner data 22 Nov-6 Dec 2026: 5 of 7 rejected days; e.g. 3 Dec, night
+-4.2 °C, all three arrays (E, S, W) at 0.20-0.34 of the model in full sun;
+29 Nov back from 0.35 to 0.91 in the hour the temperature crossed 0 °C."""
 
 STATE_COLLECTING = "collecting"
 STATE_SHADOW = "shadow"
@@ -1523,8 +1534,53 @@ def decide_day(
         ratio = sum(production[k] for k in checked) / model_sum
         details.setdefault("ratio", {})[group.name] = round(ratio, 3)
         if not DAY_RATIO_MIN <= ratio <= DAY_RATIO_MAX:
-            return "not_representative", details
+            return _low_or_unrepresentative(data, day, tz, ratio, details), details
     return DAY_OK, details
+
+
+def night_min_temperature(data: LearningData, day: str, tz: tzinfo) -> float | None:
+    """Lowest station temperature of the local night and morning (00:00-12:00)."""
+    station = data.d["station_hours"]
+    temps = [
+        station[k][H["temp"]] for k in local_day_hours(day, tz)
+        if datetime.fromtimestamp(k, tz).hour < FROST_NIGHT_END_LOCAL_HOUR
+        and station.get(k) is not None and station[k][H["temp"]] is not None
+    ]
+    return min(temps) if temps else None
+
+
+def _low_or_unrepresentative(
+    data: LearningData, day: str, tz: tzinfo, ratio: float, details: dict[str, Any]
+) -> str:
+    """0.1.37.4: too little production after a frosty night is frost."""
+    if ratio < DAY_RATIO_MIN:
+        night = night_min_temperature(data, day, tz)
+        if night is not None:
+            details["night_min_c"] = round(night, 1)
+            if night <= FROST_NIGHT_MAX_C:
+                return DAY_FROST
+    return "not_representative"
+
+
+def rejudge_frost_days(data: LearningData, tz: tzinfo) -> list[str]:
+    """0.1.37.4: days decided ``not_representative`` before the frost rule
+    are judged again from their stored ratios; returns the days changed."""
+    changed = []
+    for day, item in sorted(data.d["days"].items()):
+        if item.get("status") != "not_representative":
+            continue
+        details = item.get("details")
+        ratios = (details or {}).get("ratio") if isinstance(details, dict) else None
+        if not isinstance(ratios, dict) or not ratios:
+            continue
+        values = [v for v in ratios.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        if not values or any(v > DAY_RATIO_MAX for v in values) or min(values) >= DAY_RATIO_MIN:
+            continue
+        if _low_or_unrepresentative(data, day, tz, min(values), details) == DAY_FROST:
+            item["status"] = DAY_FROST
+            details["rejudged"] = "0.1.37.4 frost rule"
+            changed.append(day)
+    return changed
 
 
 def _representative_blocks(

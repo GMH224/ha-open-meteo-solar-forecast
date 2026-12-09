@@ -393,6 +393,7 @@ class LearningHub:
             now, STATION_BACKFILL_FIRST if first else STATION_BACKFILL_RESTART))
         await self._step(report, "counter_backfill", self._async_backfill_counters(now))
         await self._step(report, "representativeness", self._async_refresh_old_representativeness(now))
+        await self._step(report, "frost", self._async_rejudge_frost(now))
         self.last_startup = report  # kept apart: the hourly run replaces its own report
         await self.async_run_hourly(now)
         last = parse_utc(self.data.d.get("last_nightly"))
@@ -418,6 +419,21 @@ class LearningHub:
             self.data.event(now, "station_representative",
                             f"correlation {rep['r']}, {rep['rejected_days']} of {rep['decided_days']} days rejected")
         self.data.d["representativeness"] = rep
+
+    async def _async_rejudge_frost(self, now: datetime) -> None:
+        """0.1.37.4: days rejected as not representative before the frost
+        rule are judged again; if any changes, the station check and the
+        state are evaluated again at once."""
+        async with self._lock:
+            changed = L.rejudge_frost_days(self.data, self.tz)
+            if not changed:
+                return
+            self.data.event(now, "days_rejudged",
+                            f"{len(changed)} days now frost (panels covered): {', '.join(changed)}")
+            if self.data.d.get("representativeness") is not None:
+                await self._async_representativeness(now)
+            self._recompute_state(now)
+            self._save()
 
     async def _async_refresh_old_representativeness(self, now: datetime) -> None:
         """0.1.37.3: a result of the earlier rule (no ``window_days``) is
