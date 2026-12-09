@@ -3,13 +3,23 @@
 **Feature:** local weather source — PV forecast from Home Assistant entities
 (SwissWeather Fusion ≥ 0.3.3) instead of the Open-Meteo API; from 0.1.33.3
 also a hybrid of both.
-**Date:** 6 October 2026 (0.1.33.2), updated 6 October 2026 (0.1.33.3, 0.1.33.4), 11 October 2026 (0.1.33.5), 13 October 2026 (0.1.34), 17 November 2026 (0.1.37.1), 18 November 2026 (0.1.37.2), 27 November 2026 (0.1.37.3)
+**Date:** 6 October 2026 (0.1.33.2), updated 6 October 2026 (0.1.33.3, 0.1.33.4), 11 October 2026 (0.1.33.5), 13 October 2026 (0.1.34), 17 November 2026 (0.1.37.1), 18 November 2026 (0.1.37.2), 27 November 2026 (0.1.37.3), 9 December 2026 (0.1.37.4)
 **Companion documents:**
 [`omsf_v0.1.33.2_release_audit.md`](omsf_v0.1.33.2_release_audit.md) (what changed, defects, safety analysis),
 [`omsf_v0_1_33_2_ICS_quality_bug_testing_report.md`](omsf_v0_1_33_2_ICS_quality_bug_testing_report.md) (tests, mutation record, gaps),
 [`DEVELOPER.md`](DEVELOPER.md) (module map, how to run tests).
 
 ---
+
+## 0l. Update for 0.1.37.4 — frost days
+
+| ID | Requirement | Measure |
+|---|---|---|
+| R71 | a day the panels were covered (frost, rime) is excluded from learning and not blamed on the station | status `frost`: production below the band after a night ≤ 0 °C; not counted by the station guard; stored rejections re-judged once |
+
+| ID | Failure | Effect |
+|---|---|---|
+| F45 | frost on the panels | day `frost`, excluded; learning continues |
 
 ## 0k. Update for 0.1.37.3 — station check over accepted days
 

@@ -1120,6 +1120,43 @@ MUTATIONS = [
     ("M395", "rejected-share limit not shown on the correlation sensor", ENT,
      '    rep["max_rejected_share"] = round(L.REPRESENTATIVE_MAX_REJECTED_SHARE, 3)  # 0.1.37.3',
      '    pass'),
+    # --- 0.1.37.4: frost days ---
+    ("M396", "no frost status (0.1.37.3 rule)", LRN,
+     "            return _low_or_unrepresentative(data, day, tz, ratio, details), details",
+     '            return "not_representative", details'),
+    ("M397", "frost also for too much production", LRN,
+     "    if ratio < DAY_RATIO_MIN:\n        night = night_min_temperature",
+     "    if True:\n        night = night_min_temperature"),
+    ("M398", "exactly 0 °C is not frosty", LRN,
+     "            if night <= FROST_NIGHT_MAX_C:", "            if night < FROST_NIGHT_MAX_C:"),
+    ("M399", "frost night window until midnight", LRN,
+     "FROST_NIGHT_END_LOCAL_HOUR = 12", "FROST_NIGHT_END_LOCAL_HOUR = 24"),
+    ("M400", "frost night window until 08:00", LRN,
+     "FROST_NIGHT_END_LOCAL_HOUR = 12", "FROST_NIGHT_END_LOCAL_HOUR = 8"),
+    ("M401", "night temperature: the highest instead of the lowest", LRN,
+     "    return min(temps) if temps else None", "    return max(temps) if temps else None"),
+    ("M402", "station guard counts frost days", LRN,
+     'rejected = sum(1 for st in decided if st == "not_representative")',
+     'rejected = sum(1 for st in decided if st in ("not_representative", DAY_FROST))'),
+    ("M403", "re-judging ignores a group above the band", LRN,
+     "if not values or any(v > DAY_RATIO_MAX for v in values) or min(values) >= DAY_RATIO_MIN:",
+     "if not values or min(values) >= DAY_RATIO_MIN:"),
+    ("M404", "re-judging uses the highest group ratio", LRN,
+     "_low_or_unrepresentative(data, day, tz, min(values), details)",
+     "_low_or_unrepresentative(data, day, tz, max(values), details)"),
+    ("M405", "re-judging touches other statuses", LRN,
+     '        if item.get("status") != "not_representative":\n            continue',
+     "        if item.get(\"status\") == DAY_OK:\n            continue"),
+    ("M406", "hub never re-judges", HUB,
+     "            changed = L.rejudge_frost_days(self.data, self.tz)", "            changed = []"),
+    ("M407", "hub does not recompute the state after re-judging", HUB,
+     '                await self._async_representativeness(now)\n            self._recompute_state(now)\n            self._save()\n\n    async def _async_refresh_old',
+     '                await self._async_representativeness(now)\n            self._save()\n\n    async def _async_refresh_old'),
+    ("M408", "hub does not recompute the station check after re-judging", HUB,
+     '            if self.data.d.get("representativeness") is not None:\n                await self._async_representativeness(now)\n            self._recompute_state(now)',
+     '            if False:\n                await self._async_representativeness(now)\n            self._recompute_state(now)'),
+    ("M409", "frost not a valid stored status", LRN,
+     '    "not_representative",\n    "frost",\n)', '    "not_representative",\n)'),
 ]
 
 
@@ -1149,16 +1186,16 @@ def run(root: Path, only: str | None, start: str | None = None, stop: str | None
             # The tests closest to the mutated file run first (a caught
             # mutation stops at the first failure); then everything.
             if rel == SCM:
-                patterns = ("test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py")
+                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py")
             elif rel in (HGM, DIAG):
-                patterns = ("test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py")
+                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py")
             elif rel in (SDM, SENS, LRN, HUB, ENT, REC):
-                patterns = ("test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py", "test_same_day*.py",
+                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py", "test_same_day*.py",
                             "test_learning_*.py")
             elif rel in (SHD, SHP):
-                patterns = ("test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_shading_*.py")
+                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_shading_*.py")
             else:
-                patterns = ("test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_local_*.py", "test_hybrid*.py", "test_v0_1_33_4_*.py",
+                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_local_*.py", "test_hybrid*.py", "test_v0_1_33_4_*.py",
                             "test_learning_hub.py")
             first = sorted(
                 str(p.relative_to(work))

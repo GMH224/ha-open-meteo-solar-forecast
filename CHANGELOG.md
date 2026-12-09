@@ -1,5 +1,28 @@
 # Changelog — GMH224 fork
 
+## 0.1.37.4 — 2026-12-09 — frost days
+
+Release audit: `omsf_v0.1.37.4_release_audit.md`.
+
+### Fixed
+- **Learning paused for frost on the panels ("too many days rejected").**
+  From late November, cold days with frost or rime on the panels produced
+  0.2–0.6 of what the station's light explains. The day check rejected them
+  as `not_representative`, and the station guard of 0.1.37.3 counted them
+  against the station and paused the learning, although the station was fine
+  and the learning check showed +9.7 %.
+
+### Added
+- **Day status `frost`.** A day whose production is *below* the band after a
+  night (local 00:00–12:00) at or below 0 °C at the station is `frost`: the
+  panels were covered. It stays out of the learning like `snow`, and the
+  station guard does not count it.
+- At startup, days rejected before this rule are judged again from their
+  stored ratios (event `days_rejudged`), so the pause lifts at once.
+- Replay of the owner's data (14 Oct–6 Dec): exactly the five frost days
+  change (26, 28 Nov, 3, 4, 6 Dec; nights −0.5 to −4.2 °C); every other day's
+  decision is unchanged.
+
 ## 0.1.37.3 — 2026-11-27 — station check over accepted days
 
 Release audit: `omsf_v0.1.37.3_release_audit.md`.
