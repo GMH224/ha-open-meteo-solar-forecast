@@ -27,7 +27,7 @@ async def zurich(hass):
 async def _import_production(hass, entity, start, hours, kwh_per_hour):
     from homeassistant.components.recorder.models import StatisticMeanType
     from homeassistant.components.recorder.statistics import async_import_statistics
-    from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+    from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
     total = 1000.0
     stats = []
@@ -79,7 +79,7 @@ async def test_nightly_run_reads_production_models_decides_and_exports(recorder_
 
 
 async def test_station_backfill_from_history(recorder_mock, enable_custom_integrations, hass, zurich, freezer):
-    from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+    from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
     fake, _, _, hub = await basic(hass, freezer)
     for minutes in range(10, 70, 10):
@@ -102,7 +102,7 @@ async def test_backfill_reads_recent_values_relative_to_the_state_time(
 ):
     """A state written 9 h ago carries its own list: judged against its own
     time, not against now (otherwise the first-start backfill loses it)."""
-    from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+    from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
     fake, _, _, hub = await basic(hass, freezer)
     hour = HOUR0 - timedelta(hours=10)

@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.open_meteo_solar_forecast import learning as L
 from custom_components.open_meteo_solar_forecast.const import (
@@ -701,7 +701,7 @@ async def test_array_flow_unchanged_without_existing_entries(hass, zurich):
 
 
 async def test_scheduled_runs_fire(hass, zurich, freezer):
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     _, _, _, hub = await basic(hass, freezer)
     with patch.object(hub, "async_run_nightly", AsyncMock()) as nightly, patch.object(
@@ -827,7 +827,7 @@ async def test_platform_concurrency_and_runtime_ownership(hass, zurich, freezer)
 
 
 async def test_scheduled_jobs_are_owned_by_the_hub_entry(hass, zurich, freezer):
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     _, _, hub_entry, hub = await basic(hass, freezer)
     started = asyncio.Event()

@@ -154,19 +154,53 @@ suite before changing the pin.**
     status, so guards that count rejections judge the right thing. Before
     a guard counts a label, check every way a day can get it.
 
+22. Evidence windows (0.1.37.5): a check that needs N clean days asks for N
+    days, not for a calendar window that winter empties. It may reach further
+    back (skill gate: 28 → 56 days), but the recent days keep a veto (no worse
+    than raw, at least 7 of them when the window grew), so old evidence fills
+    gaps and never outvotes the present.
+23. Home Assistant reserves entity attribute names for its own features
+    (2026.12: `Entity.group`). Integration data on entities uses names with
+    no Home Assistant meaning (`group_name`); watch the "Detected that …"
+    warnings in the test log at every baseline change.
+
+24. Mutation testing (0.1.37.5): a mutant counts as caught only when a test
+    fails — a killed or crashed run is `CRASHED` and is repeated. Test inputs
+    for limits use the specified number, not the constant (`limit + 1` built
+    from a mutated constant can exhaust memory instead of failing). Run the
+    full catalogue at every baseline change (Home Assistant, Python, test
+    framework), and at least once a quarter; per-release runs on changed
+    modules miss gaps elsewhere (M09 was found only by a full run).
+    A step wired into a sequence (startup, nightly) needs one test through the
+    real sequence, not only a test of the step's method (M428).
+
 ## Running the tests
 
 ```bash
-python3.13 -m venv .venv
+python3.14 -m venv .venv                 # Home Assistant 2026.12 needs Python >= 3.14.2
 .venv/bin/pip install -r requirements-test.txt
-.venv/bin/python -m pytest -q            # full suite (~15 s)
+.venv/bin/python -m pytest -q            # full suite (~100 s)
 .venv/bin/python -m pyflakes custom_components tests tools
-.venv/bin/python -m mypy custom_components/open_meteo_solar_forecast   # 38 known findings in pre-0.1.34 modules, none new
-.venv/bin/python tests/mutation/run_mutations.py --out mutation_results.json   # 409 mutations, hours on 2 CPUs; --from/--to/--only
+.venv/bin/python -m mypy custom_components/open_meteo_solar_forecast   # 41 known findings, none new (see below)
+.venv/bin/python tests/mutation/run_mutations.py --out mutation_results.json   # 428 mutations, hours on 2 CPUs; --from/--to/--only
 ```
 
-`pytest-homeassistant-custom-component` brings a real Home Assistant and
-disables network sockets. pvlib is a test-only reference; tests needing it
+Test baseline (0.1.37.5): **Home Assistant 2026.12.2, Python 3.14**, with Home
+Assistant's own test package `pytest-homeassistant` (same version number as
+Home Assistant; it replaced the discontinued
+`pytest-homeassistant-custom-component`, which stopped at HA 2026.10.4).
+Tests import its helpers as `pytest_homeassistant.common`. It brings a real
+Home Assistant and disables network sockets. It leaves a working folder
+`tests/testing_config/` (ignored by git).
+
+Home Assistant 2026.12 replaced two base libraries and redirects the old
+names at import: `voluptuous` → `probatio`, `httpx` → `httpx2`. The integration
+keeps `import voluptuous as vol`, which works on 2026.11 and 2026.12 alike;
+`voluptuous` is not announced for removal. mypy reports the three service
+schemas as `voluptuous.Schema` where 2026.12 types `probatio.Schema` (38
+earlier findings + these 3 = 41). Switch to `import probatio` once Home
+Assistant announces the end of the redirect, or when the minimum version is
+raised to 2026.12. pvlib is a test-only reference; tests needing it
 are skipped if it is absent (the test report states which).
 
 Test files:
@@ -184,6 +218,7 @@ Test files:
 | `tests/test_v0_1_37_2_nightly_timer.py` | timer marker and event-loop checks; nightly catch-up by the hourly run (0.1.37.2) |
 | `tests/test_v0_1_37_3_station_check.py` | station check over accepted days, winter window, rejected-share guard, startup re-evaluation (0.1.37.3) |
 | `tests/test_v0_1_37_4_frost.py` | frost day status, night temperature, re-judging stored days, station guard, startup (0.1.37.4) |
+| `tests/test_v0_1_37_5_gate_window.py` | skill-gate window growth, recent-days safeguard, energy over the same window, startup re-evaluation, `Entity.group` left to Home Assistant (0.1.37.5) |
 | `tests/test_shading_geometry.py` | geometry: every obstacle type against hand-calculable shadow edges, electrical model hand-worked, validation messages, work budget (0.1.33.5) |
 | `tests/test_shading_table_apply.py` | table format, interpolation, vectorised sun vs engine and pvlib, application against pvlib beam (0.1.33.5) |
 | `tests/test_shading_integration.py` | real HA: Open-Meteo/local/hybrid with shading, parity without, repair issues, flows, cache, diagnostics, upgrade (0.1.33.5) |

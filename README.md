@@ -283,11 +283,16 @@ season a year earlier keeps at least 70 %, so what was learned last autumn
 is used again next autumn.
 
 It **starts neutral** and changes your forecast only when **both** hold:
-the nightly skill check over the last 28 days shows the corrected
+the nightly skill check over at least 14 clean days shows the corrected
 *decision forecast* (the first run from sunrise + 1 h on, when a battery
 automation typically decides; 06:00 before 0.1.35) to be at least 5 % better
 against the station (and the daily
 energy error not worse), **and** you have switched *Apply learning* on.
+The check looks at the last 28 days; in winter, when frost and fog days leave
+fewer than 14 clean days there, it looks further back in steps of a week, up
+to 56 days. The clean days of the last 28 days must on their own not show the
+correction worse than the raw forecast, and when the window has grown there
+must be at least 7 of them (0.1.37.5).
 If the check later fails, it falls back to the raw forecast by itself.
 Any fault in the learner leaves the forecast raw; it never stops a forecast.
 

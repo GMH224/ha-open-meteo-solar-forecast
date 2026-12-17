@@ -1,5 +1,45 @@
 # Changelog — GMH224 fork
 
+## 0.1.37.5 — 2026-12-17 — learning check window; Home Assistant 2026.12 baseline
+
+Release audit: `omsf_v0.1.37.5_release_audit.md`.
+
+### Fixed
+- **Learning paused for lack of clean days ("13/14 days with a complete
+  decision forecast").** The skill check judged a fixed 28-day window and
+  needed 14 clean (`ok`) days. In winter, frost and fog days are rightly
+  excluded, so on 17 Dec the window held 13 clean days (9 frost,
+  6 not representative) and the learning paused although those 13 days showed
+  +13 %. Now the window grows by a week at a time, up to 56 days, until it
+  holds 14 clean days. All other rules are unchanged (14 days, ≥ 5 % better
+  light, energy not worse, out of sample).
+- **Safeguard:** the clean days of the last 28 days must on their own show the
+  corrected light no worse than the raw (improvement ≥ 0 %), and a grown
+  window needs at least 7 of them. Older days fill the evidence but never
+  outvote the recent ones.
+- **`Entity.group` (Home Assistant 2026.12):** the learning sensors stored their
+  group name in `group`, which Home Assistant 2026.12 reserves for its new
+  group entities ("This will stop working in Home Assistant 2027.2"). Renamed
+  to `group_name`; no visible change.
+
+### Changed
+- The check's result shows `window_days`, `recent_days` and
+  `recent_improvement`; the settings export the window limits. The replay tool
+  recomputes the check over the stored window.
+- At the first startup after the update, a check stored under the old rule is
+  evaluated again with the new window (event `gate_reevaluated`), so the
+  learning does not wait for the next nightly run.
+- **Test baseline: Home Assistant 2026.12.2 on Python 3.14** (was 2026.2.3 on
+  3.13), with Home Assistant's own test package `pytest-homeassistant`; the
+  previous test package was discontinued. Two test adaptations: schema
+  serialisation through `probatio` (as the 2026.12 frontend receives it), and
+  the event loop set without the deprecated policy API. No deprecation
+  notice remains from the integration's code.
+- **Full mutation run** (428 mutants) on the new baseline: 424 caught + 4
+  equivalent. It found four gaps in the verification method, all closed: the
+  runner counted a killed run as caught (V-1), the M54 tests built their input
+  from the mutated constant (V-2), M09 and M428 had no failing test (V-3, V-4).
+
 ## 0.1.37.4 — 2026-12-09 — frost days
 
 Release audit: `omsf_v0.1.37.4_release_audit.md`.

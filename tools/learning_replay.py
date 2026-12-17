@@ -229,7 +229,10 @@ def gate_irradiance(data: dict) -> dict | None:
     today = datetime.fromisoformat(gate["evaluated"]).astimezone(tz).date()
     raw, corr, days = [], [], 0
     min_hours = s["parameters"]["gate_min_hours_per_day"]
-    for offset in range(1, s["parameters"]["gate_window_days"] + 1):
+    # 0.1.37.5: the gate's window grows (28 -> up to 56 days) while it has fewer
+    # than 14 clean days; the stored result records the window it used.
+    window = gate.get("window_days") or s["parameters"]["gate_window_days"]
+    for offset in range(1, window + 1):
         day = (today - timedelta(days=offset)).isoformat()
         decision = data["days"].get(day)
         if decision is None or decision["status"] != "ok":
@@ -248,6 +251,7 @@ def gate_irradiance(data: dict) -> dict | None:
             corr += c_d
     rmse = lambda e: math.sqrt(sum(v * v for v in e) / len(e)) if e else None  # noqa: E731
     return {"days": days, "rmse_raw_w_m2": rmse(raw), "rmse_corrected_w_m2": rmse(corr),
+            "window_days": window,
             "stored": {k: gate.get(k) for k in ("days", "rmse_raw_w_m2", "rmse_corrected_w_m2")}}
 
 

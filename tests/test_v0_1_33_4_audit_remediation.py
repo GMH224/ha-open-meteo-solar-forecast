@@ -18,7 +18,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, STATE_UNAVAILABLE
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.open_meteo_solar_forecast import local_source as ls
 from custom_components.open_meteo_solar_forecast.const import (
@@ -235,18 +235,25 @@ def test_omsf007_window_edges():
     assert list(records) == [inside]
 
 
+# 0.1.37.5: the sizes are the specified limit (500), not derived from the constant:
+# a test built from MAX_SERIES_ENTRIES + 1 tried to build 10**9 entries under
+# mutation M54 and was killed for lack of memory instead of failing.
+SERIES_LIMIT = 500
+
+
 def test_omsf008_an_oversized_series_is_rejected_as_a_whole():
-    big = fusion_series(HOUR0, 1) * (ls.MAX_SERIES_ENTRIES + 1)
+    assert ls.MAX_SERIES_ENTRIES == SERIES_LIMIT
+    big = fusion_series(HOUR0, 1) * (SERIES_LIMIT + 1)
     records, report = ls.parse_irradiance_series(big, NOW)
     assert records == {} and report.oversize and "limit" in report.rejected[0]
-    ok = [dict(e) for e in fusion_series(HOUR0, ls.MAX_SERIES_ENTRIES)]
+    ok = [dict(e) for e in fusion_series(HOUR0, SERIES_LIMIT)]
     assert ls.parse_irradiance_series(ok)[1].oversize is False
 
 
 def test_omsf008_temperature_list_is_bounded_too():
-    raw = [{"datetime": (HOUR0 + timedelta(hours=h)).isoformat(), "temperature": 10} for h in range(ls.MAX_SERIES_ENTRIES + 1)]
+    raw = [{"datetime": (HOUR0 + timedelta(hours=h)).isoformat(), "temperature": 10} for h in range(SERIES_LIMIT + 1)]
     temps, rejected = ls.parse_temperature_forecast(raw, "°C", NOW)
-    assert temps == {} and rejected == ls.MAX_SERIES_ENTRIES + 1
+    assert temps == {} and rejected == SERIES_LIMIT + 1
     far = [{"datetime": "2036-01-01T00:00:00+00:00", "temperature": 10}]
     assert ls.parse_temperature_forecast(far, "°C", NOW) == ({}, 1)
 
@@ -255,7 +262,7 @@ async def test_omsf008_an_oversized_series_is_a_local_data_error(hass, zurich, f
     freezer.move_to(NOW)
     fusion = FakeFusion(hass)
     fusion.publish(HOUR0)
-    big = fusion_series(HOUR0, 1) * (ls.MAX_SERIES_ENTRIES + 1)
+    big = fusion_series(HOUR0, 1) * (SERIES_LIMIT + 1)
     hass.states.async_set("sensor.swissweather_fusion_solar_irradiance_ghi_hour_average", "1", {"hourly_forecast": big})
     entry, om = await _setup(hass, LOCAL_OPTIONS)
     assert entry.state is ConfigEntryState.SETUP_RETRY

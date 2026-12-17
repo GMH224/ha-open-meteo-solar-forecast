@@ -3,13 +3,25 @@
 **Feature:** local weather source — PV forecast from Home Assistant entities
 (SwissWeather Fusion ≥ 0.3.3) instead of the Open-Meteo API; from 0.1.33.3
 also a hybrid of both.
-**Date:** 6 October 2026 (0.1.33.2), updated 6 October 2026 (0.1.33.3, 0.1.33.4), 11 October 2026 (0.1.33.5), 13 October 2026 (0.1.34), 17 November 2026 (0.1.37.1), 18 November 2026 (0.1.37.2), 27 November 2026 (0.1.37.3), 9 December 2026 (0.1.37.4)
+**Date:** 6 October 2026 (0.1.33.2), updated 6 October 2026 (0.1.33.3, 0.1.33.4), 11 October 2026 (0.1.33.5), 13 October 2026 (0.1.34), 17 November 2026 (0.1.37.1), 18 November 2026 (0.1.37.2), 27 November 2026 (0.1.37.3), 9 December 2026 (0.1.37.4), 17 December 2026 (0.1.37.5)
 **Companion documents:**
 [`omsf_v0.1.33.2_release_audit.md`](omsf_v0.1.33.2_release_audit.md) (what changed, defects, safety analysis),
 [`omsf_v0_1_33_2_ICS_quality_bug_testing_report.md`](omsf_v0_1_33_2_ICS_quality_bug_testing_report.md) (tests, mutation record, gaps),
 [`DEVELOPER.md`](DEVELOPER.md) (module map, how to run tests).
 
 ---
+
+## 0m. Update for 0.1.37.5 — skill-gate window; Home Assistant 2026.12
+
+| ID | Requirement | Measure |
+|---|---|---|
+| R72 | the skill gate judges a fixed amount of clean evidence, not a calendar window that winter empties | window 28 → up to 56 days (steps of 7) until 14 clean days |
+| R73 | old evidence never outvotes recent evidence | last 28 days: improvement ≥ 0 %; at least 7 clean days when the window grew |
+| R74 | the integration uses no Home Assistant name for its own data and no API announced for removal | `group_name`; test run on HA 2026.12 without "Detected that …" or deprecation notices from our code |
+
+| ID | Failure | Effect |
+|---|---|---|
+| F46 | many excluded days (frost, fog) | gate looks further back; still needs 14 clean days and recent confirmation, else paused/collecting as before |
 
 ## 0l. Update for 0.1.37.4 — frost days
 

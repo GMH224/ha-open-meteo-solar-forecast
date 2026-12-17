@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import is_callback
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.open_meteo_solar_forecast import learning_hub as LH
 from custom_components.open_meteo_solar_forecast.learning_hub import LearningHub

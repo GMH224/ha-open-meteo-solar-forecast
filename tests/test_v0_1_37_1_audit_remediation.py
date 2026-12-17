@@ -17,7 +17,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.open_meteo_solar_forecast import house_ghi as HG
 from custom_components.open_meteo_solar_forecast import learning as L
@@ -228,6 +228,8 @@ async def test_ics02_multi_array_entry_limits(hass, zurich, freezer):
         hass.config_entries.async_update_entry(
             array, options={**array.options, **two, "inverter_power": 0, "array_inverter_power": per_array})
         assert hub._ac_limits_kwh() == {"10K": expected if expected is None else pytest.approx(expected)}
+        # 0.1.37.5: let the options update finish reloading the entry (HA 2026.12 flags a pending timer)
+        await hass.async_block_till_done(wait_background_tasks=True)
 
 
 # ---------------------------------------------------------------------------

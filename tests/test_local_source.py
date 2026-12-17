@@ -448,6 +448,34 @@ def test_instant_values_at_hour_starts_reproduce_the_published_instants():
     assert checked >= 10
 
 
+def test_published_instants_anchor_the_hour_start_not_the_hour_average():
+    """0.1.37.5 (closes a gap found by M09 on the new test baseline): in the
+    default test series the published instants match the hour averages, so
+    dropping the instant anchor changed the payload by only ~0.02 W/m2. Here
+    a cloud passes at the full hour: the instants are half the clear value
+    while the hour averages stay clear; the payload must follow the instants."""
+    series = fusion_series(DAY0, 48)
+    for item in series:
+        for key in ("ghi_instant", "dni_instant", "dhi_instant"):
+            item[key] = round(item[key] * 0.5, 1)
+    payload, snap, _ = _payload(series)
+    m = payload["minutely_15"]
+    by_label = {t: i for i, t in enumerate(m["time"])}
+    checked = 0
+    for start, rec in snap.hours.items():
+        sun = ls.sun_position(start, LAT, LON)
+        if sun.elevation_deg < ls.INSTANT_ANCHOR_MIN_ELEVATION_DEG or start == min(snap.hours):
+            continue
+        i = by_label[int(start.timestamp())]
+        ghi = m["direct_radiation_instant"][i] + m["diffuse_radiation_instant"][i]
+        assert ghi == pytest.approx(rec.ghi_instant, rel=0.002, abs=0.1)
+        clear_from_average = (rec.ghi / ls.sun_position(start + timedelta(minutes=30), LAT, LON).cos_zenith
+                              * sun.cos_zenith)
+        assert ghi < 0.75 * clear_from_average  # far from what the hour average alone would give
+        checked += 1
+    assert checked >= 10
+
+
 def test_night_quarters_are_zero_not_missing():
     payload, _, _ = _payload()
     m = payload["minutely_15"]

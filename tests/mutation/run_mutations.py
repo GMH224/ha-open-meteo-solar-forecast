@@ -457,12 +457,12 @@ MUTATIONS = [
     ("M155", 'gate improvement threshold ignored', LRN,
      '    irr_ok = days_irr >= GATE_MIN_DAYS and improvement is not None and improvement >= GATE_MIN_IMPROVEMENT',
      '    irr_ok = days_irr >= GATE_MIN_DAYS and improvement is not None'),
-    ("M156", 'gate energy check ignored', LRN,
-     '        "passed": bool(irr_ok and energy_ok),',
-     '        "passed": bool(irr_ok),'),
-    ("M157", 'gate uses excluded days', LRN,
-     '        if decision is None or decision["status"] != DAY_OK:\n            continue\n        issue = ',
-     '        if decision is None:\n            continue\n        issue = '),
+    ("M156", 'gate energy check ignored (0.1.37.5: retargeted)', LRN,
+     '        "passed": bool(irr_ok and energy_ok and recent_ok),',
+     '        "passed": bool(irr_ok and recent_ok),'),
+    ("M157", 'gate uses excluded days (0.1.37.5: retargeted)', LRN,
+     '        if decision is None or decision["status"] != DAY_OK:\n            continue\n        irr, energy_day = ',
+     '        if decision is None:\n            continue\n        irr, energy_day = '),
     ("M158", 'decision forecast captured before sunrise + 1 h', LRN,
      '    if not decision_due(now, tz, latitude, longitude):\n        return False\n    local_now = now.astimezone(tz)\n    day = local_now.date().isoformat()\n    if day in data.d["issue6"]',
      '    local_now = now.astimezone(tz)\n    day = local_now.date().isoformat()\n    if day in data.d["issue6"]'),
@@ -1157,6 +1157,52 @@ MUTATIONS = [
      '            if False:\n                await self._async_representativeness(now)\n            self._recompute_state(now)'),
     ("M409", "frost not a valid stored status", LRN,
      '    "not_representative",\n    "frost",\n)', '    "not_representative",\n)'),
+    # --- 0.1.37.5: gate window growth with the recent-days safeguard; HA 2026.12 baseline ---
+    ("M410", "gate window never grows (0.1.37.4 rule)", LRN,
+     "    while min(counts(window)) < GATE_MIN_DAYS and window < GATE_MAX_WINDOW_DAYS:", "    while False:"),
+    ("M411", "gate window up to 63 days", LRN,
+     "GATE_MAX_WINDOW_DAYS = 56", "GATE_MAX_WINDOW_DAYS = 63"),
+    ("M412", "gate window grows in steps of 14", LRN,
+     "GATE_WINDOW_STEP_DAYS = 7", "GATE_WINDOW_STEP_DAYS = 14"),
+    ("M413", "gate window grows for missing light days only", LRN,
+     "    while min(counts(window)) < GATE_MIN_DAYS", "    while counts(window)[0] < GATE_MIN_DAYS"),
+    ("M414", "gate window grows for missing energy days only", LRN,
+     "    while min(counts(window)) < GATE_MIN_DAYS", "    while counts(window)[1] < GATE_MIN_DAYS"),
+    ("M415", "a grown window needs only 3 recent clean days", LRN,
+     "GATE_RECENT_MIN_DAYS = 7", "GATE_RECENT_MIN_DAYS = 3"),
+    ("M416", "recent days worse than raw not checked", LRN,
+     "and len(recent) >= GATE_RECENT_MIN_DAYS and recent_improvement < 0:",
+     "and len(recent) >= GATE_RECENT_MIN_DAYS and recent_improvement < -1:"),
+    ("M417", "recent days equal to raw rejected", LRN,
+     "and len(recent) >= GATE_RECENT_MIN_DAYS and recent_improvement < 0:",
+     "and len(recent) >= GATE_RECENT_MIN_DAYS and recent_improvement <= 0:"),
+    ("M418", "grown window without enough recent days accepted", LRN,
+     "    if window > GATE_WINDOW_DAYS and len(recent) < GATE_RECENT_MIN_DAYS:", "    if False:"),
+    ("M419", "recent days = the whole window", LRN,
+     "for item in used if item[0] <= GATE_WINDOW_DAYS and item[1] is not None]",
+     "for item in used if item[1] is not None]"),
+    ("M420", "safeguard result not used", LRN,
+     '        "passed": bool(irr_ok and energy_ok and recent_ok),', '        "passed": bool(irr_ok and energy_ok),'),
+    ("M421", "energy judged over 28 days only", LRN,
+     "        pairs = [item[2][group.name] for item in used if group.name in item[2]]",
+     "        pairs = [item[2][group.name] for item in used if group.name in item[2] and item[0] <= GATE_WINDOW_DAYS]"),
+    ("M422", "replay tool ignores the stored window", "tools/learning_replay.py",
+     '    window = gate.get("window_days") or s["parameters"]["gate_window_days"]',
+     '    window = s["parameters"]["gate_window_days"]'),
+    ("M423", "settings export without the largest window", LRN,
+     '            "gate_max_window_days": GATE_MAX_WINDOW_DAYS,\n', ""),
+    ("M424", "learning entity sets Entity.group (HA 2026.12: stops working in 2027.2)", ENT,
+     "        self.group_name = group\n", "        self.group_name = self.group = group\n"),
+    ("M425", "a check of the earlier rule not re-evaluated at startup", HUB,
+     '        if not isinstance(gate, dict) or "window_days" in gate:\n            return',
+     "        if True:\n            return"),
+    ("M426", "the check re-evaluated at every startup", HUB,
+     '        if not isinstance(gate, dict) or "window_days" in gate:', "        if not isinstance(gate, dict):"),
+    ("M427", "state not recomputed after the startup re-evaluation", HUB,
+     '                            f"{\'passed\' if gate[\'passed\'] else \'not passed\'}")\n            self._recompute_state(now)\n',
+     '                            f"{\'passed\' if gate[\'passed\'] else \'not passed\'}")\n'),
+    ("M428", "startup re-evaluation step missing", HUB,
+     '        await self._step(report, "gate", self._async_refresh_old_gate(now))\n', ""),
 ]
 
 
@@ -1186,16 +1232,16 @@ def run(root: Path, only: str | None, start: str | None = None, stop: str | None
             # The tests closest to the mutated file run first (a caught
             # mutation stops at the first failure); then everything.
             if rel == SCM:
-                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py")
+                patterns = ("test_v0_1_37_5_*.py", "test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py")
             elif rel in (HGM, DIAG):
-                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py")
+                patterns = ("test_v0_1_37_5_*.py", "test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py")
             elif rel in (SDM, SENS, LRN, HUB, ENT, REC):
-                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py", "test_same_day*.py",
+                patterns = ("test_v0_1_37_5_*.py", "test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_solcast*.py", "test_house_ghi*.py", "test_same_day*.py",
                             "test_learning_*.py")
             elif rel in (SHD, SHP):
-                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_shading_*.py")
+                patterns = ("test_v0_1_37_5_*.py", "test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_shading_*.py")
             else:
-                patterns = ("test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_local_*.py", "test_hybrid*.py", "test_v0_1_33_4_*.py",
+                patterns = ("test_v0_1_37_5_*.py", "test_v0_1_37_4_*.py", "test_v0_1_37_3_*.py", "test_v0_1_37_2_*.py", "test_v0_1_37_1_*.py", "test_local_*.py", "test_hybrid*.py", "test_v0_1_33_4_*.py",
                             "test_learning_hub.py")
             first = sorted(
                 str(p.relative_to(work))
@@ -1217,7 +1263,12 @@ def run(root: Path, only: str | None, start: str | None = None, stop: str | None
                 for line in proc.stdout.splitlines()
                 if line.startswith(("FAILED tests/", "ERROR tests/"))
             ]
-            status = "CAUGHT" if proc.returncode != 0 else "ESCAPED"
+            # 0.1.37.5: a run killed by a signal (e.g. out of memory: negative code or 128+n)
+            # proves nothing about the mutant; it is reported as CRASHED and must be repeated.
+            if proc.returncode < 0 or proc.returncode >= 128:
+                status = f"CRASHED (exit {proc.returncode})"
+            else:
+                status = "CAUGHT" if proc.returncode != 0 else "ESCAPED"
             results.append({"id": mid, "description": desc, "file": rel, "status": status, "first_failure": failed[:1]})
             print(mid, status, failed[:1], flush=True)
     return results

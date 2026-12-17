@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-pytest_plugins = ["pytest_homeassistant_custom_component"]
+pytest_plugins = ["pytest_homeassistant"]
 
 
 def pytest_runtest_setup(item):
@@ -28,10 +28,11 @@ def pytest_runtest_setup(item):
     """
     import asyncio
 
-    policy = asyncio.get_event_loop_policy()
+    # 0.1.37.5: without the event loop policy API (deprecated in Python 3.14,
+    # removed in 3.16).
     try:
-        loop = policy.get_event_loop()
+        loop = asyncio.get_event_loop()
         if loop.is_closed():
             raise RuntimeError
     except RuntimeError:
-        policy.set_event_loop(policy.new_event_loop())
+        asyncio.set_event_loop(asyncio.new_event_loop())

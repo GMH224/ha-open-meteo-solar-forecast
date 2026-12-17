@@ -257,7 +257,7 @@ async def test_hybrid_retains_and_recovers_like_local_mode(hass, zurich, freezer
 
 
 async def test_day_sources_survive_a_restart(hass, zurich, freezer, hass_storage):
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     freezer.move_to(NOW)
     FakeFusion(hass).publish(HOUR0, hours=45)

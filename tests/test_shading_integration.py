@@ -22,7 +22,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from open_meteo_solar_forecast import OpenMeteoSolarForecast
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.open_meteo_solar_forecast import shading_provider
 from custom_components.open_meteo_solar_forecast.const import (

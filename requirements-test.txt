@@ -1,9 +1,12 @@
-# Test dependencies for 0.1.33.2. Verified with Python 3.13.
-# pytest-homeassistant-custom-component pins a matching homeassistant release
-# (0.13.316 -> homeassistant 2026.2.3 at the time of the verification record).
-pytest-homeassistant-custom-component
+# Test dependencies. 0.1.37.5: verified with Python 3.14.6 and Home Assistant 2026.12.2.
+# Home Assistant now publishes its own test package, pytest-homeassistant, versioned
+# like Home Assistant itself; pytest-homeassistant-custom-component (used up to
+# 0.1.37.4 with Python 3.13 / HA 2026.2.3) was discontinued on 3 Nov 2026.
+pytest-homeassistant==2026.12.2
+pytest-timeout
 open_meteo_solar_forecast==0.1.32
 pyflakes>=3.2.0
+mypy
 # Independent reference implementation (NREL SPA solar position, Hay-Davies
 # transposition, Ineichen clear sky). Test-only; the integration does not
 # depend on it. Tests that need it are skipped when it is absent.
