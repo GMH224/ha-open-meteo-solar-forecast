@@ -190,7 +190,7 @@ class ShadingMixin:
     shading_stats: list[dict[str, Any] | None] | None = None
     _shading_index: int = 0
 
-    async def estimate(self):  # type: ignore[override]
+    async def estimate(self):
         self._shading_index = 0
         self.shading_stats = []
         return await super().estimate()  # type: ignore[misc]

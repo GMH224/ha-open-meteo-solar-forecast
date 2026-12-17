@@ -394,6 +394,7 @@ class LearningHub:
         await self._step(report, "counter_backfill", self._async_backfill_counters(now))
         await self._step(report, "representativeness", self._async_refresh_old_representativeness(now))
         await self._step(report, "frost", self._async_rejudge_frost(now))
+        await self._step(report, "gate", self._async_refresh_old_gate(now))
         self.last_startup = report  # kept apart: the hourly run replaces its own report
         await self.async_run_hourly(now)
         last = parse_utc(self.data.d.get("last_nightly"))
@@ -419,6 +420,27 @@ class LearningHub:
             self.data.event(now, "station_representative",
                             f"correlation {rep['r']}, {rep['rejected_days']} of {rep['decided_days']} days rejected")
         self.data.d["representativeness"] = rep
+
+    async def _async_refresh_old_gate(self, now: datetime) -> None:
+        """0.1.37.5: a skill check of the earlier rule (no ``window_days``) is
+        evaluated again at startup with the growing window, so the update
+        takes effect at once instead of at the next nightly run."""
+        gate = self.data.d.get("gate")
+        if not isinstance(gate, dict) or "window_days" in gate:
+            return
+        async with self._lock:
+            gate = await self.hass.async_add_executor_job(
+                L.evaluate_gate, self.data.view(), self.groups, now, self.tz
+            )
+            self.data.d["gate"] = gate
+            self.data.d["gate_history"].append(
+                {k: gate[k] for k in ("evaluated", "algorithm", "days", "improvement", "passed")}
+            )
+            self.data.event(now, "gate_reevaluated",
+                            f"0.1.37.5 window {gate['window_days']} days: {gate['days']} days, "
+                            f"{'passed' if gate['passed'] else 'not passed'}")
+            self._recompute_state(now)
+            self._save()
 
     async def _async_rejudge_frost(self, now: datetime) -> None:
         """0.1.37.4: days rejected as not representative before the frost

@@ -148,6 +148,16 @@ STAGE2_MAX = 1.15
 
 GATE_WINDOW_DAYS = 28
 GATE_MIN_DAYS = 14
+GATE_MAX_WINDOW_DAYS = 56
+GATE_WINDOW_STEP_DAYS = 7
+GATE_RECENT_MIN_DAYS = 7
+"""0.1.37.5: the skill gate needs 14 clean (``ok``) days. When the last 28
+days have fewer (winter: frost and fog days are excluded), its window grows
+by 7 days up to 56. Safeguard: the clean days of the newest 28 days must on
+their own show the corrected light no worse than the raw (improvement >= 0)
+and, when the window has grown, number at least 7, so older days can fill the
+evidence but never outvote what recent days show. Owner case 17 Dec 2026: 13
+clean days in 28 (9 frost, 6 not representative) paused a learning at +13 %."""
 GATE_MIN_HOURS_PER_DAY = 4
 GATE_MIN_IMPROVEMENT = 0.05
 GATE_ENERGY_TOLERANCE = 0.01
@@ -1744,66 +1754,97 @@ def record_entry_day(
     return True
 
 
+def _gate_day(
+    data: LearningData, day: str, groups: list[GroupInfo], tz: tzinfo
+) -> tuple[tuple[list[float], list[float]] | None, dict[str, tuple[float, float]]]:
+    """One clean day's contribution to the gate: the light errors of its
+    decision forecast (None below GATE_MIN_HOURS_PER_DAY) and per group the
+    absolute daily energy errors (raw, corrected)."""
+    station = data.d["station_hours"]
+    irr = None
+    issue = data.d["issue6"].get(day)
+    if issue:
+        raw_d, corr_d = [], []
+        for key, (kt, kt_c, _kd, _kd_c, e0h) in issue["hours"].items():
+            meas = station.get(key)
+            if meas is None or meas[H["ghi"]] is None:
+                continue
+            raw_d.append((kt * e0h) - meas[H["ghi"]])
+            corr_d.append((kt_c * e0h) - meas[H["ghi"]])
+        if len(raw_d) >= GATE_MIN_HOURS_PER_DAY:
+            irr = (raw_d, corr_d)
+    energy: dict[str, tuple[float, float]] = {}
+    entries = data.d["entry_days"].get(day, {})
+    hours = local_day_hours(day, tz)
+    for group in groups:
+        if not group.members or any(m not in entries for m in group.members):
+            continue
+        production = data.d["production"].get(group.name, {})
+        values = [production.get(k) for k in hours]
+        if any(v is None for v in values):
+            continue
+        actual = sum(v for v in values if v is not None)
+        raw = sum(entries[m]["raw"] for m in group.members) / 1000.0
+        corr = sum(entries[m]["corr"] for m in group.members) / 1000.0
+        energy[group.name] = (abs(raw - actual), abs(corr - actual))
+    return irr, energy
+
+
+def _improvement(err_raw: list[float], err_corr: list[float]) -> tuple[float | None, float | None, float | None]:
+    rmse_raw = math.sqrt(sum(e * e for e in err_raw) / len(err_raw)) if err_raw else None
+    rmse_corr = math.sqrt(sum(e * e for e in err_corr) / len(err_corr)) if err_corr else None
+    improvement = (rmse_raw - rmse_corr) / rmse_raw if rmse_raw and rmse_corr is not None else None
+    return rmse_raw, rmse_corr, improvement
+
+
 def evaluate_gate(
     data: LearningData,
     groups: Iterable[GroupInfo],
     now: datetime,
     tz: tzinfo,
 ) -> dict[str, Any]:
-    """Out-of-sample skill of the decision forecasts (sunrise + 1 h) over
-    the last 28 days."""
+    """Out-of-sample skill of the decision forecasts (sunrise + 1 h) over the
+    last 28 days, grown up to 56 while there are fewer than 14 clean days
+    (0.1.37.5), with the recent-days safeguard."""
     today = now.astimezone(tz).date()
     groups = list(groups)
-    err_raw: list[float] = []
-    err_corr: list[float] = []
-    days_irr = 0
-    energy: dict[str, dict[str, list[float]]] = {g.name: {"raw": [], "corr": []} for g in groups}
-    station = data.d["station_hours"]
-    for offset in range(1, GATE_WINDOW_DAYS + 1):
+    per_day: list[tuple[int, tuple[list[float], list[float]] | None, dict[str, tuple[float, float]]]] = []
+    for offset in range(1, GATE_MAX_WINDOW_DAYS + 1):
         day = (today - timedelta(days=offset)).isoformat()
         decision = data.d["days"].get(day)
         if decision is None or decision["status"] != DAY_OK:
             continue
-        issue = data.d["issue6"].get(day)
-        if issue:
-            raw_d, corr_d = [], []
-            for key, (kt, kt_c, _kd, _kd_c, e0h) in issue["hours"].items():
-                meas = station.get(key)
-                if meas is None or meas[H["ghi"]] is None:
-                    continue
-                raw_d.append((kt * e0h) - meas[H["ghi"]])
-                corr_d.append((kt_c * e0h) - meas[H["ghi"]])
-            if len(raw_d) >= GATE_MIN_HOURS_PER_DAY:
-                days_irr += 1
-                err_raw += raw_d
-                err_corr += corr_d
-        entries = data.d["entry_days"].get(day, {})
-        hours = local_day_hours(day, tz)
-        for group in groups:
-            if not group.members or any(m not in entries for m in group.members):
-                continue
-            production = data.d["production"].get(group.name, {})
-            values = [production.get(k) for k in hours]
-            if any(v is None for v in values):
-                continue
-            actual = sum(values)
-            raw = sum(entries[m]["raw"] for m in group.members) / 1000.0
-            corr = sum(entries[m]["corr"] for m in group.members) / 1000.0
-            energy[group.name]["raw"].append(abs(raw - actual))
-            energy[group.name]["corr"].append(abs(corr - actual))
-    rmse_raw = math.sqrt(sum(e * e for e in err_raw) / len(err_raw)) if err_raw else None
-    rmse_corr = math.sqrt(sum(e * e for e in err_corr) / len(err_corr)) if err_corr else None
-    improvement = (
-        (rmse_raw - rmse_corr) / rmse_raw if rmse_raw and rmse_corr is not None else None
-    )
+        irr, energy_day = _gate_day(data, day, groups, tz)
+        per_day.append((offset, irr, energy_day))
+
+    def counts(window: int) -> tuple[int, int]:
+        inside = [item for item in per_day if item[0] <= window]
+        irr_days = sum(1 for item in inside if item[1] is not None)
+        energy_days = min((sum(1 for item in inside if g.name in item[2]) for g in groups), default=0)
+        return irr_days, energy_days
+
+    window = GATE_WINDOW_DAYS
+    while min(counts(window)) < GATE_MIN_DAYS and window < GATE_MAX_WINDOW_DAYS:
+        window = min(window + GATE_WINDOW_STEP_DAYS, GATE_MAX_WINDOW_DAYS)
+    used = [item for item in per_day if item[0] <= window]
+
+    err_raw = [e for item in used if item[1] is not None for e in item[1][0]]
+    err_corr = [e for item in used if item[1] is not None for e in item[1][1]]
+    days_irr = sum(1 for item in used if item[1] is not None)
+    rmse_raw, rmse_corr, improvement = _improvement(err_raw, err_corr)
+    recent = [item[1] for item in used if item[0] <= GATE_WINDOW_DAYS and item[1] is not None]
+    recent_raw = [e for pair in recent for e in pair[0]]
+    recent_corr = [e for pair in recent for e in pair[1]]
+    recent_improvement = _improvement(recent_raw, recent_corr)[2]
+
     group_result = {}
     reasons = []
     energy_ok = True
     for group in groups:
-        raw_list, corr_list = energy[group.name]["raw"], energy[group.name]["corr"]
-        days = len(raw_list)
-        mae_raw = sum(raw_list) / days if days else None
-        mae_corr = sum(corr_list) / days if days else None
+        pairs = [item[2][group.name] for item in used if group.name in item[2]]
+        days = len(pairs)
+        mae_raw = sum(p[0] for p in pairs) / days if days else None
+        mae_corr = sum(p[1] for p in pairs) / days if days else None
         ok = (
             days >= GATE_MIN_DAYS
             and mae_raw is not None
@@ -1827,20 +1868,32 @@ def evaluate_gate(
     irr_ok = days_irr >= GATE_MIN_DAYS and improvement is not None and improvement >= GATE_MIN_IMPROVEMENT
     if days_irr < GATE_MIN_DAYS:
         reasons.insert(0, f"{days_irr}/{GATE_MIN_DAYS} days with a complete decision forecast "
-                       "(sunrise + 1 h) and measurement")
+                       f"(sunrise + 1 h) and measurement in {window} days")
     elif not irr_ok:
         reasons.insert(0, f"irradiance improvement {improvement:.1%} below {GATE_MIN_IMPROVEMENT:.0%}"
                        if improvement is not None else "no irradiance comparison possible")
+    # Safeguard (0.1.37.5): the recent clean days must not show the learning worse than raw,
+    # and a grown window needs enough of them.
+    recent_ok = True
+    if recent_improvement is not None and len(recent) >= GATE_RECENT_MIN_DAYS and recent_improvement < 0:
+        recent_ok = False
+        reasons.append(f"last {GATE_WINDOW_DAYS} days: corrected light worse than raw ({recent_improvement:.1%})")
+    if window > GATE_WINDOW_DAYS and len(recent) < GATE_RECENT_MIN_DAYS:
+        recent_ok = False
+        reasons.append(f"last {GATE_WINDOW_DAYS} days: only {len(recent)}/{GATE_RECENT_MIN_DAYS} clean days")
     return {
         "evaluated": now.astimezone(timezone.utc).isoformat(),
         "algorithm": ALGORITHM_VERSION,
         "days": days_irr,
+        "window_days": window,
+        "recent_days": len(recent),
+        "recent_improvement": None if recent_improvement is None else round(recent_improvement, 4),
         "hours": len(err_raw),
         "rmse_raw_w_m2": None if rmse_raw is None else round(rmse_raw, 2),
         "rmse_corrected_w_m2": None if rmse_corr is None else round(rmse_corr, 2),
         "improvement": None if improvement is None else round(improvement, 4),
         "groups": group_result,
-        "passed": bool(irr_ok and energy_ok),
+        "passed": bool(irr_ok and energy_ok and recent_ok),
         "reasons": reasons,
     }
 
@@ -2004,6 +2057,8 @@ def export_settings(data: LearningData, groups: Iterable[GroupInfo], tz: tzinfo,
             "evidence_max_age_days": EVIDENCE_MAX_AGE_DAYS,
             "retention_days": RETENTION_DAYS,
             "gate_window_days": GATE_WINDOW_DAYS,
+            "gate_max_window_days": GATE_MAX_WINDOW_DAYS,
+            "gate_recent_min_days": GATE_RECENT_MIN_DAYS,
             "gate_min_hours_per_day": GATE_MIN_HOURS_PER_DAY,
         },
         "stage2": data.d["stage2"],

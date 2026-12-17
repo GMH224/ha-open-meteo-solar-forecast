@@ -52,7 +52,9 @@ class HubEntity(Entity):
 
     def __init__(self, hub: LearningHub, key: str, group: str | None = None) -> None:
         self.hub = hub
-        self.group = group
+        # 0.1.37.5: not `group` - Home Assistant 2026.12 reserves Entity.group for
+        # its group entities (a string there stops working in 2027.2)
+        self.group_name = group
         suffix = f"{slugify(group)}_{key}" if group else key
         self._attr_unique_id = f"{hub.entry.entry_id}_{suffix}"
         self._attr_device_info = hub_device_info(hub.entry.entry_id)
@@ -68,7 +70,7 @@ class HubEntity(Entity):
         self.async_on_remove(self.hub.add_listener(self.async_write_ha_state))
 
     def group_info(self) -> L.GroupInfo | None:
-        return next((g for g in self.hub.groups if g.name == self.group), None)
+        return next((g for g in self.hub.groups if g.name == self.group_name), None)
 
 
 # --------------------------------------------------------------------------
@@ -423,13 +425,13 @@ class HubSensor(HubEntity, SensorEntity):
 
     @property
     def native_value(self) -> Any:
-        return self.entity_description.value(self.hub, self.group)
+        return self.entity_description.value(self.hub, self.group_name)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         if self.entity_description.attributes is None:
             return None
-        return self.entity_description.attributes(self.hub, self.group)
+        return self.entity_description.attributes(self.hub, self.group_name)
 
 
 class HouseGhiSensor(HubEntity, SensorEntity):
